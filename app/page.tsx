@@ -10,12 +10,13 @@ import {
   CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
-import { Activity, Cpu, RefreshCw, ShieldCheck, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cpu, RefreshCw, ShieldCheck, Zap } from "lucide-react";
 
 export default function Home() {
   const [data, setData] = useState<any[]>([]);
   const [prediction, setPrediction] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [anomaly, setAnomaly] = useState<{ anomaly: boolean; message: string } | null>(null);
 
   const loadUsage = async () => {
     setIsRefreshing(true);
@@ -32,11 +33,7 @@ export default function Home() {
 
   const loadPrediction = async () => {
     try {
-      const res = await fetch("http://127.0.0.1:8000/predict", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ time_index: 120 }),
-      });
+      const res = await fetch("http://127.0.0.1:8000/predict");
       const json = await res.json();
       setPrediction(json.predicted_cpu);
     } catch (e) {
@@ -44,10 +41,24 @@ export default function Home() {
     }
   };
 
+  const loadAnomaly = async () => {
+    try {
+      const res = await fetch("http://127.0.0.1:8000/anomaly");
+      const json = await res.json();
+      setAnomaly(json);
+    } catch (e) {
+      console.error("Anomaly error", e);
+    }
+  };
+
   useEffect(() => {
     loadUsage();
     loadPrediction();
-    const interval = setInterval(loadUsage, 5000);
+    loadAnomaly();
+    const interval = setInterval(() => {
+      loadUsage();
+      loadAnomaly();
+    }, 5000);
     return () => clearInterval(interval);
   }, []);
 
@@ -82,6 +93,17 @@ export default function Home() {
       </nav>
 
       <main className="max-w-7xl mx-auto p-6 lg:p-10 space-y-8">
+        {/* Anomaly Alert Banner */}
+        {anomaly?.anomaly && (
+          <div className="flex items-center gap-3 px-5 py-4 rounded-2xl bg-red-500/10 border border-red-500/30 animate-pulse">
+            <AlertTriangle className="w-6 h-6 text-red-400 shrink-0" />
+            <div>
+              <p className="text-red-400 font-semibold text-sm">⚠ CPU Anomaly Detected</p>
+              <p className="text-red-300/70 text-xs mt-0.5">{anomaly.message}</p>
+            </div>
+          </div>
+        )}
+
         {/* Header Section */}
         <header className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
@@ -96,13 +118,13 @@ export default function Home() {
         </header>
 
         {/* High-Level Metrics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <MetricCard
             title="Predicted Load"
             value={prediction ? `${prediction.toFixed(2)}%` : "--"}
             icon={<Zap className="text-amber-400" />}
             trend="+2.4% from last hour"
-            description="ML inference (Time Index 120)"
+            description="Live ML inference"
           />
           <MetricCard
             title="Current CPU"
@@ -121,6 +143,14 @@ export default function Home() {
             icon={<ShieldCheck className="text-emerald-400" />}
             trend="Optimal"
             description="Zero packet loss detected"
+          />
+          <MetricCard
+            title="Anomaly Status"
+            value={anomaly ? (anomaly.anomaly ? "ALERT" : "Normal") : "--"}
+            icon={<AlertTriangle className={anomaly?.anomaly ? "text-red-400" : "text-emerald-400"} />}
+            trend={anomaly?.anomaly ? "⚠ Spike detected" : "✓ No anomalies"}
+            description="Z-score analysis"
+            alert={anomaly?.anomaly}
           />
         </div>
 
@@ -185,11 +215,17 @@ export default function Home() {
   );
 }
 
-function MetricCard({ title, value, icon, trend, description }: any) {
+function MetricCard({ title, value, icon, trend, description, alert }: any) {
   return (
-    <div className="bg-slate-900/40 border border-slate-800 p-6 rounded-2xl hover:border-slate-700 transition-all group">
+    <div className={`bg-slate-900/40 border p-6 rounded-2xl transition-all group ${
+      alert
+        ? "border-red-500/40 hover:border-red-500/60 shadow-lg shadow-red-500/5"
+        : "border-slate-800 hover:border-slate-700"
+    }`}>
       <div className="flex items-center justify-between mb-4">
-        <div className="p-2 bg-slate-800 rounded-xl group-hover:scale-110 transition-transform">
+        <div className={`p-2 rounded-xl group-hover:scale-110 transition-transform ${
+          alert ? "bg-red-500/10" : "bg-slate-800"
+        }`}>
           {icon}
         </div>
         <span className="text-xs font-medium text-slate-500 uppercase tracking-widest">
@@ -197,11 +233,15 @@ function MetricCard({ title, value, icon, trend, description }: any) {
         </span>
       </div>
       <div className="flex flex-col">
-        <span className="text-4xl font-bold text-white tracking-tight">
+        <span className={`text-4xl font-bold tracking-tight ${
+          alert ? "text-red-400" : "text-white"
+        }`}>
           {value}
         </span>
         <div className="flex items-center gap-2 mt-2">
-          <span className="text-xs text-emerald-400 font-medium">{trend}</span>
+          <span className={`text-xs font-medium ${
+            alert ? "text-red-400" : "text-emerald-400"
+          }`}>{trend}</span>
           <span className="text-xs text-slate-500">• {description}</span>
         </div>
       </div>
