@@ -10,13 +10,14 @@ import {
   CartesianGrid,
   ResponsiveContainer,
 } from "recharts";
-import { Activity, AlertTriangle, Cpu, RefreshCw, ShieldCheck, Zap } from "lucide-react";
+import { Activity, AlertTriangle, Cpu, DollarSign, RefreshCw, ShieldCheck, Zap } from "lucide-react";
 
 export default function Home() {
   const [data, setData] = useState<any[]>([]);
   const [prediction, setPrediction] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [anomaly, setAnomaly] = useState<{ anomaly: boolean; message: string } | null>(null);
+  const [cpuCost, setCpuCost] = useState<{ cpu_usage: number; cpu_cost: number; timestamp: string } | null>(null);
 
   const loadUsage = async () => {
     setIsRefreshing(true);
@@ -51,13 +52,25 @@ export default function Home() {
     }
   };
 
+  const loadCpuCost = async () => {
+    try {
+      const res = await fetch("http://127.0.0.1:8000/cpu-cost");
+      const json = await res.json();
+      setCpuCost(json);
+    } catch (e) {
+      console.error("CPU Cost error", e);
+    }
+  };
+
   useEffect(() => {
     loadUsage();
     loadPrediction();
     loadAnomaly();
+    loadCpuCost();
     const interval = setInterval(() => {
       loadUsage();
       loadAnomaly();
+      loadCpuCost();
     }, 5000);
     return () => clearInterval(interval);
   }, []);
@@ -118,7 +131,7 @@ export default function Home() {
         </header>
 
         {/* High-Level Metrics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
           <MetricCard
             title="Predicted Load"
             value={prediction ? `${prediction.toFixed(2)}%` : "--"}
@@ -151,6 +164,13 @@ export default function Home() {
             trend={anomaly?.anomaly ? "⚠ Spike detected" : "✓ No anomalies"}
             description="Z-score analysis"
             alert={anomaly?.anomaly}
+          />
+          <MetricCard
+            title="CPU Cost"
+            value={cpuCost ? `$${cpuCost.cpu_cost.toFixed(2)}` : "--"}
+            icon={<DollarSign className="text-violet-400" />}
+            trend={cpuCost ? `${cpuCost.cpu_usage.toFixed(1)}% usage` : "--"}
+            description="$0.02 per CPU %"
           />
         </div>
 
